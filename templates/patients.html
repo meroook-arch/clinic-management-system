@@ -1,0 +1,379 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة المرضى - نظام العيادة</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .patients-container {
+            padding: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+        
+        .add-patient-btn {
+            background: #27ae60;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 5px;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .add-patient-btn:hover {
+            background: #219653;
+        }
+        
+        .patients-table {
+            width: 100%;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .patients-table th {
+            background: #2c3e50;
+            color: white;
+            padding: 1rem;
+            text-align: right;
+        }
+        
+        .patients-table td {
+            padding: 1rem;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .action-btn {
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            margin: 0 3px;
+        }
+        
+        .edit-btn { background: #3498db; color: white; }
+        .delete-btn { background: #e74c3c; color: white; }
+        .view-btn { background: #2ecc71; color: white; }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            width: 500px;
+            max-width: 90%;
+        }
+        
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: bold;
+        }
+        
+        .form-group input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-container">
+            <a href="/" class="logo">🏥 العيادة</a>
+            <div class="nav-links">
+                <a href="/">الرئيسية</a>
+                <a href="/dashboard">لوحة التحكم</a>
+                <a href="/patients" style="color: #3498db; font-weight: bold;">المرضى</a>
+                <a href="/doctors">الأطباء</a>
+                <a href="/api/health">فحص النظام</a>
+            </div>
+        </div>
+    </nav>
+    
+    <main class="patients-container">
+        <div class="page-header">
+            <h1>👥 إدارة المرضى</h1>
+            <button class="add-patient-btn" onclick="showAddPatientModal()">
+                <i class="fas fa-user-plus"></i> إضافة مريض جديد
+            </button>
+        </div>
+        
+        <div class="card">
+            <div class="table-responsive">
+                <table class="patients-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>الاسم الكامل</th>
+                            <th>رقم الجوال</th>
+                            <th>الجنس</th>
+                            <th>تاريخ التسجيل</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="patients-table-body">
+                        <!-- سيتم تعبئته بواسطة JavaScript -->
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 2rem;">
+                                <div class="loading">جاري تحميل البيانات...</div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- إحصائيات سريعة -->
+        <div class="stats-cards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 2rem;">
+            <div class="stat-card" style="background: #3498db; color: white; padding: 1.5rem; border-radius: 10px;">
+                <h3 id="total-patients-count">0</h3>
+                <p>إجمالي المرضى</p>
+            </div>
+            <div class="stat-card" style="background: #2ecc71; color: white; padding: 1.5rem; border-radius: 10px;">
+                <h3 id="male-patients">0</h3>
+                <p>مرضى ذكور</p>
+            </div>
+            <div class="stat-card" style="background: #9b59b6; color: white; padding: 1.5rem; border-radius: 10px;">
+                <h3 id="female-patients">0</h3>
+                <p>مرضى إناث</p>
+            </div>
+        </div>
+    </main>
+    
+    <!-- Modal لإضافة مريض -->
+    <div id="addPatientModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2>إضافة مريض جديد</h2>
+                <button onclick="closeModal()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            
+            <form id="addPatientForm">
+                <div class="form-group">
+                    <label for="full_name">الاسم الكامل *</label>
+                    <input type="text" id="full_name" name="full_name" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="mobile">رقم الجوال *</label>
+                    <input type="tel" id="mobile" name="mobile" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="gender">الجنس</label>
+                    <select id="gender" name="gender" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 5px;">
+                        <option value="">اختر الجنس</option>
+                        <option value="ذكر">ذكر</option>
+                        <option value="أنثى">أنثى</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="date_of_birth">تاريخ الميلاد</label>
+                    <input type="date" id="date_of_birth" name="date_of_birth">
+                </div>
+                
+                <div class="form-group">
+                    <label for="address">العنوان</label>
+                    <textarea id="address" name="address" rows="3" style="width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 5px;"></textarea>
+                </div>
+                
+                <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+                    <button type="button" onclick="closeModal()" style="flex: 1; padding: 0.75rem; background: #95a5a6; color: white; border: none; border-radius: 5px; cursor: pointer;">إلغاء</button>
+                    <button type="submit" style="flex: 1; padding: 0.75rem; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer;">حفظ المريض</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>
+        // تحميل المرضى عند فتح الصفحة
+        document.addEventListener('DOMContentLoaded', function() {
+            loadPatients();
+        });
+        
+        function loadPatients() {
+            fetch('/api/patients')
+                .then(response => response.json())
+                .then(patients => {
+                    const tbody = document.getElementById('patients-table-body');
+                    tbody.innerHTML = '';
+                    
+                    // تحديث العداد
+                    document.getElementById('total-patients-count').textContent = patients.length;
+                    
+                    let maleCount = 0;
+                    let femaleCount = 0;
+                    
+                    patients.forEach((patient, index) => {
+                        // عد الذكور والإناث
+                        if (patient.gender === 'ذكر') maleCount++;
+                        if (patient.gender === 'أنثى') femaleCount++;
+                        
+                        const row = document.createElement('tr');
+                        row.innerHTML = 
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td>
+                                <button class="action-btn view-btn" onclick="viewPatient()">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                <button class="action-btn edit-btn" onclick="editPatient()">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="action-btn delete-btn" onclick="deletePatient()">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </td>
+                        ;
+                        tbody.appendChild(row);
+                    });
+                    
+                    // تحديث الإحصائيات
+                    document.getElementById('male-patients').textContent = maleCount;
+                    document.getElementById('female-patients').textContent = femaleCount;
+                    
+                    // إذا لم يكن هناك مرضى
+                    if (patients.length === 0) {
+                        tbody.innerHTML = 
+                            <tr>
+                                <td colspan="6" style="text-align: center; padding: 2rem;">
+                                    <p>لا توجد بيانات مرضى</p>
+                                    <button onclick="showAddPatientModal()" style="margin-top: 1rem; padding: 0.5rem 1rem; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                                        إضافة أول مريض
+                                    </button>
+                                </td>
+                            </tr>
+                        ;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error loading patients:', error);
+                    document.getElementById('patients-table-body').innerHTML = 
+                        <tr>
+                            <td colspan="6" style="text-align: center; color: #e74c3c; padding: 2rem;">
+                                ❌ حدث خطأ في تحميل البيانات
+                            </td>
+                        </tr>
+                    ;
+                });
+        }
+        
+        function showAddPatientModal() {
+            document.getElementById('addPatientModal').style.display = 'flex';
+            document.getElementById('addPatientForm').reset();
+        }
+        
+        function closeModal() {
+            document.getElementById('addPatientModal').style.display = 'none';
+        }
+        
+        // معالجة إضافة مريض جديد
+        document.getElementById('addPatientForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = {
+                full_name: document.getElementById('full_name').value,
+                mobile: document.getElementById('mobile').value,
+                gender: document.getElementById('gender').value,
+                date_of_birth: document.getElementById('date_of_birth').value,
+                address: document.getElementById('address').value
+            };
+            
+            fetch('/api/patients', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('✅ تم إضافة المريض بنجاح');
+                    closeModal();
+                    loadPatients(); // إعادة تحميل القائمة
+                } else {
+                    alert(❌ خطأ: );
+                }
+            })
+            .catch(error => {
+                console.error('Error adding patient:', error);
+                alert('❌ حدث خطأ في الإضافة');
+            });
+        });
+        
+        function viewPatient(id) {
+            window.location.href = /patient/;
+        }
+        
+        function editPatient(id) {
+            alert(تعديل المريض رقم  - هذه الميزة قيد التطوير);
+        }
+        
+        function deletePatient(id) {
+            if (confirm('هل أنت متأكد من حذف هذا المريض؟')) {
+                fetch(/api/patients/, {
+                    method: 'DELETE'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('✅ تم حذف المريض بنجاح');
+                        loadPatients(); // إعادة تحميل القائمة
+                    } else {
+                        alert(❌ خطأ: );
+                    }
+                })
+                .catch(error => {
+                    console.error('Error deleting patient:', error);
+                    alert('❌ حدث خطأ في الحذف');
+                });
+            }
+        }
+        
+        // إغلاق المودال عند النقر خارجها
+        window.onclick = function(event) {
+            const modal = document.getElementById('addPatientModal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+    </script>
+</body>
+</html>
